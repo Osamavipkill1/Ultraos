@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Ultraos.png" alt="Alt text" width="400" />
+  <img src="Ultraos.png" alt="Alt text" width="200" />
 </p>
 
 # Ultraos
