@@ -26,7 +26,7 @@ curl -fsSL https://raw.githubusercontent.com/Osamavipkill1/Ultraos/refs/heads/ma
 
 download:
 ```
-git clone https://github.com/Osamavipkill1/Ultraos.git
+git clone https://github.com/Osamavipkill1/Ultraos.git && cd Ultraos
 ```
 
 install:
@@ -39,7 +39,7 @@ run:
 npm start
 ```
 
-The app listens on the port in `config.json` (80 by default, which needs root on Linux; use a port above 1024 otherwise).
+configs can be found in `config.json` 
 
 Service workers only run on HTTPS or on `localhost`. On a plain `http://` address, Chrome needs the address added at `chrome://flags/#unsafely-treat-insecure-origin-as-secure` (the home page explains this). When publishing online, put the app behind a reverse proxy that serves HTTPS and passes WebSocket upgrades on `/wisp/`.
 
@@ -49,12 +49,12 @@ Everything is in `config.json` at the app folder. Restart the server after chang
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `port` | `80` | Port to listen on |
+| `port` | `8080` | Port to listen on |
 | `adBlocker` | `true` | Fails ad and tracking requests straight away so game sites carry on without ads |
-| `savedSites` | `false` | Turns the saved-sites feature (`&s=true`, offline copies) on or off |
+| `savedSites` | `true` | Turns the saved-sites feature (`&s=true`, offline copies) on or off |
 | `savedSitesDir` | `data/saved` | Where saved sites are stored |
 | `rerouteLeaks` | `true` | Sends requests that skipped the proxy through it |
-| `crossOriginIsolation` | `false` | Adds COOP/COEP headers, only needed by games using SharedArrayBuffer threads |
+| `crossOriginIsolation` | `true` | Adds COOP/COEP headers, only needed by games using SharedArrayBuffer threads |
 | `trustProxy` | `false` | Reads the client address from `X-Forwarded-For` (turn on behind a reverse proxy) |
 | `compression` | `true` | Gzip for the app's own files |
 | `disableCache` | `true` | Sends `no-store` on every response from this server. Set to `false` when publishing so files revalidate instead of downloading again |
@@ -77,5 +77,3 @@ Everything is in `config.json` at the app folder. Restart the server after chang
 Licensed under the GNU Affero General Public License v3.0. See `LICENSE`. Third-party notices are on the credits page (`/credits.html`).
 
 If you run a modified version for other people over a network, the AGPL requires you to offer them the source code.
-
-Source code: ADD THE ADDRESS OF YOUR REPOSITORY HERE
