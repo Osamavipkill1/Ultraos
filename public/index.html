@@ -1,0 +1,125 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1.0, shrink-to-fit=no"
+		/>
+		<title>Ultraos | Sophisticated Web Proxy</title>
+		<meta
+			name="description"
+			content="Ultraos is a highly sophisticated proxy used for evading internet censorship or accessing websites in a controlled sandbox using the power of service-workers. Unblock sites today!"
+		/>
+		<meta
+			name="keywords"
+			content="proxy, web proxy, ultraos, service workers, unblock websites, unblock chromebook, free web proxy, proxy list, proxy sites, un block chromebook, online proxy, proxy server, proxysite, proxy youtube, bypass securly, bypass iboss, bypass lightspeed filter, holy unblocker, chromebooks, titanium network, unblock youtube, youtube proxy, unblocked youtube, youtube unblocked"
+		/>
+		<meta
+			name="theme-color"
+			media="(prefers-color-scheme: dark)"
+			content="#434c5e"
+		/>
+		<meta name="googlebot" content="index, follow, snippet" />
+		<link rel="icon" id="tab-icon" href="favicon.ico" />
+		<link rel="stylesheet" href="index.css" />
+
+		<script src="baremux/index.js"></script>
+		<script src="uv/uv.bundle.js"></script>
+		<script src="uv/uv.config.js"></script>
+
+		<script type="application/ld+json">
+			{
+				"@context": "https://schema.org",
+				"@type": "FAQPage",
+				"mainEntity": [
+					{
+						"@type": "Question",
+						"name": "What is Ultraos (Web Proxy)?",
+						"acceptedAnswer": {
+							"@type": "Answer",
+							"text": "Highly sophisticated proxy used for evading internet censorship or accessing websites in a controlled sandbox using the power of service-workers and more!"
+						}
+					},
+					{
+						"@type": "Question",
+						"name": "How do I unblock sites using Ultraos?",
+						"acceptedAnswer": {
+							"@type": "Answer",
+							"text": "Simply head to an official site featuring Ultraos such as Holy Unblocker or Incognito! You can also self-host Ultraos on your own web server for maximum privacy."
+						}
+					},
+					{
+						"@type": "Question",
+						"name": "What if Ultraos is blocked or not working?",
+						"acceptedAnswer": {
+							"@type": "Answer",
+							"text": "Join the Titanium Network Discord at discord.gg/unblock!"
+						}
+					}
+				]
+			}
+		</script>
+	</head>
+
+	<body>
+		<div title="Ultraos Logo" class="flex-center logo-wrapper header-center">
+			<img class="logo" src="uv.png" alt="Ultraos" />
+			<h1>Ultraos</h1>
+		</div>
+		<div class="flex-center desc left-margin">
+			<p>
+				Ultraos is highly sophisticated proxy used for evading internet
+				censorship.
+			</p>
+		</div>
+
+		<form id="uv-form" class="flex-center">
+			<input
+				id="uv-search-engine"
+				value="https://duckduckgo.com/?q=%s"
+				type="hidden"
+			/>
+			<input id="uv-address" type="text" placeholder="Search the web freely" />
+		</form>
+		<div class="desc left-margin">
+			<p id="uv-error"></p>
+			<pre id="uv-error-code"></pre>
+		</div>
+		<section
+			id="saved-sites"
+			class="saved"
+			aria-labelledby="saved-heading"
+			hidden
+		>
+			<div class="saved-head">
+				<h2 id="saved-heading">Saved sites</h2>
+				<span id="saved-usage" class="saved-usage" hidden></span>
+			</div>
+			<ul id="saved-list" class="saved-list"></ul>
+			<div id="saved-empty" class="saved-empty" hidden>
+				<p class="saved-empty-title">Nothing saved yet</p>
+				<p>
+					While you're on a site, add <code>&amp;s=true</code> to the address
+					and reload. Everything the site loads is saved, so it opens again
+					without a connection.
+				</p>
+			</div>
+		</section>
+		<iframe style="display: none" id="uv-frame"></iframe>
+		<div id="uv-pill" class="uv-pill" role="status" aria-live="polite" hidden>
+			<span class="uv-pill-dot" aria-hidden="true"></span>
+			<span class="uv-pill-text">
+				<span id="uv-pill-label"></span>
+				<span id="uv-pill-detail"></span>
+			</span>
+			<button id="uv-pill-action" type="button"></button>
+		</div>
+		<script src="config.js"></script>
+		<script src="register-sw.js"></script>
+		<script src="search.js"></script>
+		<script src="offline-store.js"></script>
+		<script src="saved.js"></script>
+		<script src="index.js"></script>
+	</body>
+</html>

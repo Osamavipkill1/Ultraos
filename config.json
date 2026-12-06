@@ -1,0 +1,26 @@
+{
+	"port": 80,
+	"adBlocker": true,
+	"savedSites": false,
+	"savedSitesDir": "data/saved",
+	"rerouteLeaks": true,
+	"crossOriginIsolation": false,
+	"trustProxy": false,
+	"compression": true,
+	"disableCache": true,
+	"debug": {
+		"enabled": true,
+		"logFile": "logs.txt",
+		"maxLogFileMB": 5,
+		"logEverything": false,
+		"maxRequests": 2000,
+		"maxEvents": 1000,
+		"reportFilter": "crazygames",
+		"peekHosts": ["crazygames.com"],
+		"probeTerms": [
+			"gameframeConfigData",
+			"adsTxtMissingDomains",
+			"no messages export"
+		]
+	}
+}

@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Ultraos | Request log</title>
+		<link rel="icon" href="favicon.ico" />
+		<style>
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				padding: 24px 16px 48px;
+				background: #111;
+				color: #fff;
+				font:
+					14px/1.5 "Roboto",
+					Arial,
+					sans-serif;
+			}
+			main {
+				max-width: 1100px;
+				margin: 0 auto;
+			}
+			h1 {
+				margin: 0 0 4px;
+				font-size: 20px;
+				font-weight: 500;
+			}
+			.lede {
+				margin: 0 0 16px;
+				color: rgba(253, 253, 253, 0.6);
+			}
+			.bar {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 8px;
+				margin-bottom: 12px;
+			}
+			button,
+			input {
+				padding: 7px 14px;
+				border: 1px solid rgb(255, 255, 255, 0.2);
+				border-radius: 8px;
+				background: none;
+				font: inherit;
+				color: #fff;
+			}
+			button {
+				cursor: pointer;
+			}
+			button:hover,
+			button[aria-pressed="true"] {
+				border-color: rgba(253, 253, 253, 0.514);
+				background: rgba(255, 255, 255, 0.08);
+			}
+			input {
+				flex: 1;
+				min-width: 160px;
+				cursor: text;
+			}
+			input::placeholder {
+				color: rgba(253, 253, 253, 0.45);
+			}
+			button:focus-visible,
+			input:focus-visible {
+				outline: 2px solid #fff;
+				outline-offset: 1px;
+			}
+			.summary {
+				margin: 0 0 12px;
+				color: rgba(253, 253, 253, 0.6);
+			}
+			.summary b {
+				color: #fff;
+				font-weight: 500;
+			}
+			.wrap {
+				overflow-x: auto;
+				border: 1px solid rgb(255, 255, 255, 0.2);
+				border-radius: 10px;
+			}
+			table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 13px;
+			}
+			th,
+			td {
+				padding: 7px 12px;
+				text-align: left;
+				white-space: nowrap;
+				border-bottom: 1px solid rgb(255, 255, 255, 0.08);
+			}
+			th {
+				font-weight: 500;
+				color: rgba(253, 253, 253, 0.6);
+			}
+			tr:last-child td {
+				border-bottom: 0;
+			}
+			td.url {
+				max-width: 52vw;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+			td.num {
+				font-variant-numeric: tabular-nums;
+			}
+			.bad {
+				color: #ff6666;
+			}
+			.wait {
+				color: #ffc078;
+			}
+			.mute {
+				color: rgba(253, 253, 253, 0.5);
+			}
+			h1.second {
+				margin-top: 32px;
+			}
+			td.msg {
+				white-space: normal;
+				word-break: break-word;
+				min-width: 240px;
+			}
+			.empty {
+				padding: 28px 16px;
+				text-align: center;
+				color: rgba(253, 253, 253, 0.6);
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<h1>Request log</h1>
+			<p class="lede">
+				What the proxy has been asked for lately, newest first, from every
+				device that uses it. Keep this open in a second tab (any device will do)
+				while a page is stuck, then look for the rows that are still waiting or
+				failed. Problems are also written to the log file named in the report. A
+				game that never starts usually shows up under "Inside the pages" (script
+				errors, frames that never finished loading) rather than in the request
+				list.
+			</p>
+			<div class="bar">
+				<button type="button" id="f-problems" aria-pressed="true">
+					Problems
+				</button>
+				<button type="button" id="f-all" aria-pressed="false">
+					Everything
+				</button>
+				<input
+					id="q"
+					type="search"
+					placeholder="Filter by address"
+					aria-label="Filter by address"
+				/>
+				<button type="button" id="copy">Copy report</button>
+				<button type="button" id="clear">Clear</button>
+			</div>
+			<p class="summary" id="summary" role="status"></p>
+			<div class="wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>When</th>
+							<th>Result</th>
+							<th>Took</th>
+							<th>Type</th>
+							<th>From</th>
+							<th>Request</th>
+						</tr>
+					</thead>
+					<tbody id="rows"></tbody>
+				</table>
+				<div class="empty" id="empty" hidden></div>
+			</div>
+			<h1 class="second">Inside the pages</h1>
+			<p class="lede">
+				What the proxied pages themselves report: script errors, failed
+				resources, frames being added and the messages frames send each other.
+			</p>
+			<div class="wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>When</th>
+							<th>What</th>
+							<th>Page</th>
+							<th>Details</th>
+						</tr>
+					</thead>
+					<tbody id="event-rows"></tbody>
+				</table>
+				<div class="empty" id="event-empty" hidden></div>
+			</div>
+		</main>
+		<script>
+			"use strict";
+			const rows = document.getElementById("rows");
+			const eventRows = document.getElementById("event-rows");
+			const eventEmpty = document.getElementById("event-empty");
+			const empty = document.getElementById("empty");
+			const summary = document.getElementById("summary");
+			const query = document.getElementById("q");
+			const buttons = {
+				problems: document.getElementById("f-problems"),
+				all: document.getElementById("f-all"),
+			};
+			let mode = "problems";
+			let bypass = null;
+			let shown = [];
+			let shownEvents = [];
+			let last = null;
+
+			function seconds(ms) {
+				const s = Math.round(ms / 1000);
+				return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + (s % 60) + "s";
+			}
+
+			function describe(entry, now) {
+				const age = now - entry.t;
+				if (entry.state === "pending")
+					return {
+						text: "waiting " + seconds(age),
+						cls: age > 5000 ? "bad" : "wait",
+						problem: age > 5000,
+					};
+				if (entry.state === "error")
+					return { text: "failed", cls: "bad", problem: true };
+				if (entry.state === "blocked")
+					return { text: "blocked (ad)", cls: "mute", problem: false };
+				if (entry.state === "unwrapped")
+					return {
+						text: "proxied twice, fixed",
+						cls: "mute",
+						problem: false,
+					};
+				if (entry.state === "lost")
+					return {
+						text: "lost (worker restarted)",
+						cls: "mute",
+						problem: false,
+					};
+				if (entry.state === "missing")
+					return { text: "not saved", cls: "bad", problem: true };
+				if (entry.state === "saved")
+					return {
+						text: "saved copy " + entry.status,
+						cls: "mute",
+						problem: false,
+					};
+				if (entry.body === "streaming") {
+					const idle = now - entry.lastByte;
+					const stalled = idle > 10000;
+					return {
+						text:
+							entry.status +
+							" · " +
+							Math.round(entry.bytes / 1024) +
+							" KB so far" +
+							(stalled ? ", stalled " + seconds(idle) : ""),
+						cls: stalled ? "bad" : "wait",
+						problem: stalled,
+					};
+				}
+				if (entry.body === "error")
+					return {
+						text: entry.status + " · download failed (" + entry.bodyError + ")",
+						cls: "bad",
+						problem: true,
+					};
+				const bad = entry.status >= 400;
+				return {
+					text: (entry.leak ? "rerouted " : "") + entry.status,
+					cls: bad ? "bad" : "",
+					problem: bad,
+				};
+			}
+
+			let AD_NOISE = /$^/;
+
+			function eventProblem(e) {
+				return (
+					/^(error|rejection|console\.error)$/.test(e.kind) ||
+					(e.kind === "resource" && !AD_NOISE.test(e.msg)) ||
+					/still loading|not proxied|not reachable/.test(e.msg)
+				);
+			}
+
+			function cell(text, className) {
+				const td = document.createElement("td");
+				td.textContent = text;
+				if (className) td.className = className;
+				return td;
+			}
+
+			function render() {
+				if (!last) return;
+				const now = last.now;
+				const needle = query.value.trim().toLowerCase();
+				const counts = {
+					waiting: 0,
+					stuck: 0,
+					failed: 0,
+					blocked: 0,
+					leaked: 0,
+					stalled: 0,
+				};
+				shown = [];
+				for (const entry of last.log) {
+					const d = describe(entry, now);
+					if (entry.state === "pending") counts.waiting++;
+					if (entry.state === "pending" && d.problem) counts.stuck++;
+					if (entry.state === "error" || entry.state === "missing")
+						counts.failed++;
+					if (entry.state === "blocked") counts.blocked++;
+					if (entry.leak) counts.leaked++;
+					if (entry.body === "streaming" && d.problem) counts.stalled++;
+					if (entry.body === "error") counts.failed++;
+					if (mode === "problems" && !d.problem) continue;
+					if (needle && !entry.url.toLowerCase().includes(needle)) continue;
+					shown.push({ entry, d });
+				}
+				summary.replaceChildren();
+				const parts = [
+					[last.log.length, "requests"],
+					[counts.waiting, "waiting"],
+					[counts.stuck, "stuck for over 5s"],
+					[counts.failed, "failed"],
+					[counts.stalled, "downloads stalled"],
+					[counts.blocked, "ad requests blocked"],
+					[counts.leaked, "rerouted through the proxy"],
+				];
+				parts.forEach(([n, label], i) => {
+					if (i) summary.append(", ");
+					const b = document.createElement("b");
+					b.textContent = n;
+					summary.append(b, " " + label);
+				});
+				summary.append(
+					" · ad blocking " +
+						(last.config.adBlocker ? "on" : "off") +
+						" · saved sites " +
+						(last.config.savedSites ? "on" : "off") +
+						" · cross-origin isolation " +
+						(last.config.crossOriginIsolation ? "on" : "off")
+				);
+				if (bypass && bypass.count) {
+					const b = document.createElement("b");
+					b.textContent = bypass.count;
+					summary.append(
+						", ",
+						b,
+						" requests reached the server without the service worker"
+					);
+				}
+				rows.replaceChildren(
+					...shown.slice(0, 300).map(({ entry, d }) => {
+						const tr = document.createElement("tr");
+						const url = cell(entry.method + " " + entry.url, "url");
+						url.title = entry.url + (entry.error ? "\n" + entry.error : "");
+						tr.append(
+							cell(seconds(now - entry.t) + " ago", "num mute"),
+							cell(
+								d.text +
+									(entry.error && entry.state !== "pending"
+										? " (" + entry.error.slice(0, 60) + ")"
+										: ""),
+								d.cls
+							),
+							cell(
+								entry.state === "pending" ? "" : entry.ms + " ms",
+								"num mute"
+							),
+							cell(entry.kind, "mute"),
+							cell(entry.from || "", "mute"),
+							url
+						);
+						return tr;
+					})
+				);
+				empty.hidden = shown.length > 0;
+				empty.textContent = !navigator.serviceWorker
+					? "Service workers aren't available here."
+					: last.log.length === 0
+						? "Nothing yet. Open a site in another tab, then come back."
+						: mode === "problems"
+							? "No problems. Every request so far has finished normally."
+							: "Nothing matches.";
+				renderEvents(now, needle);
+			}
+
+			function renderEvents(now, needle) {
+				const list = (last.events || []).filter((e) => {
+					if (mode === "problems" && !eventProblem(e)) return false;
+					return (
+						!needle || (e.msg + " " + e.page).toLowerCase().includes(needle)
+					);
+				});
+				shownEvents = list;
+				eventRows.replaceChildren(
+					...list.slice(0, 200).map((e) => {
+						const tr = document.createElement("tr");
+						const page = cell(e.page, "url");
+						page.title = e.page;
+						tr.append(
+							cell(seconds(now - e.t) + " ago", "num mute"),
+							cell(e.kind, eventProblem(e) ? "bad" : "mute"),
+							page,
+							cell(e.msg, "msg")
+						);
+						return tr;
+					})
+				);
+				eventEmpty.hidden = list.length > 0;
+				eventEmpty.textContent =
+					mode === "problems"
+						? "No script errors or failed resources reported by any page."
+						: "Nothing reported yet.";
+			}
+
+			function buildReport() {
+				if (!last) return "No data yet.";
+				const now = last.now;
+				const clip = (t, n) => (t.length > n ? t.slice(0, n) + "…" : t);
+				const short = (u) => {
+					try {
+						const x = new URL(u);
+						return x.host + x.pathname;
+					} catch (_) {
+						return u;
+					}
+				};
+				const line = (e, n) =>
+					clip(e.kind + "  " + e.msg, n) + "  @ " + short(e.page);
+				const out = [
+					"Ultraos report " + new Date().toISOString(),
+					navigator.userAgent,
+					summary.textContent,
+					"settings: " + last.config.file,
+					"log file on the server: " + last.config.logFile,
+					"",
+					"Reached the server instead of the service worker: " +
+						(bypass ? bypass.count : "unknown"),
+					...((bypass && bypass.recent) || [])
+						.slice(0, 8)
+						.map((r) =>
+							clip(
+								[r.method, r.url, "dest=" + r.dest, "site=" + r.site].join(" "),
+								200
+							)
+						),
+					"",
+					"Request problems:",
+				];
+				const bad = last.log.filter((e) => describe(e, now).problem);
+				for (const e of bad.slice(0, 25))
+					out.push(
+						clip(
+							[
+								seconds(now - e.t) + " ago",
+								describe(e, now).text,
+								e.kind,
+								e.method,
+								e.url,
+								e.error,
+							]
+								.filter(Boolean)
+								.join("  "),
+							240
+						)
+					);
+				if (!bad.length) out.push("(none)");
+				const events = (last.events || []).slice().reverse();
+				out.push("", "Page problems:");
+				const badEvents = events.filter(eventProblem);
+				for (const e of badEvents.slice(-30)) out.push(line(e, 600));
+				if (!badEvents.length) out.push("(none)");
+				const needle =
+					query.value.trim().toLowerCase() ||
+					(last.config.reportFilter || "").toLowerCase();
+				if (needle) {
+					out.push("", 'Requests matching "' + needle + '", oldest first:');
+					const hits = last.log
+						.filter(
+							(e) =>
+								(e.url.toLowerCase().includes(needle) ||
+									!/^https?:/i.test(e.url)) &&
+								!/^(image|video|audio|font|style)$/.test(e.kind)
+						)
+						.slice(0, 120)
+						.reverse();
+					for (const e of hits) {
+						out.push(
+							clip(
+								[
+									describe(e, now).text,
+									e.kind,
+									e.method,
+									e.type,
+									e.bytes != null ? Math.round(e.bytes / 1024) + "KB" : "",
+									short(e.url),
+								]
+									.filter(Boolean)
+									.join("  "),
+								200
+							)
+						);
+						if (e.peek) out.push("    -> " + clip(e.peek, 160));
+						for (const n of e.probe || []) out.push("    * " + clip(n, 470));
+					}
+					if (!hits.length) out.push("(none)");
+				}
+				out.push("", "Frames and messages, oldest first:");
+				for (const e of events
+					.filter((x) => x.kind === "frame" || x.kind === "message")
+					.slice(-45))
+					out.push(line(e, 260));
+				return out.join("\n").slice(0, 30000);
+			}
+
+			let polls = 0;
+			async function load(limit, known) {
+				const response = await fetch(
+					"/api/logs?limit=" + limit + (known ? "&v=" + known : ""),
+					{ cache: "no-store" }
+				);
+				if (!response.ok) throw new Error("HTTP " + response.status);
+				const data = await response.json();
+				if (data.noise) AD_NOISE = new RegExp(data.noise, "i");
+				return data;
+			}
+
+			async function refresh() {
+				if (document.hidden) return;
+				try {
+					const known = last && polls++ % 8 ? last.version : 0;
+					const data = await load(500, known);
+					if (data.unchanged) last.now = data.now;
+					else last = data;
+					bypass = last.bypass;
+					empty.hidden = true;
+					render();
+				} catch (err) {
+					if (!last) {
+						empty.hidden = false;
+						empty.textContent =
+							"The log isn't available. Check that debug.enabled is true in config.json.";
+					}
+				}
+			}
+
+			function setMode(next) {
+				mode = next;
+				for (const [name, button] of Object.entries(buttons))
+					button.setAttribute("aria-pressed", String(name === next));
+				render();
+			}
+
+			buttons.problems.addEventListener("click", () => setMode("problems"));
+			buttons.all.addEventListener("click", () => setMode("all"));
+			query.addEventListener("input", render);
+			document.getElementById("clear").addEventListener("click", async () => {
+				await fetch("/api/logs/clear", { method: "POST" });
+				last = null;
+				bypass = null;
+				refresh();
+			});
+			document
+				.getElementById("copy")
+				.addEventListener("click", async (event) => {
+					const button = event.currentTarget;
+					try {
+						last = await load(2000);
+						bypass = last.bypass;
+					} catch (_) {}
+					const text = buildReport();
+					try {
+						await navigator.clipboard.writeText(text);
+						button.textContent = "Copied";
+					} catch (err) {
+						const area = document.createElement("textarea");
+						area.value = text;
+						document.body.append(area);
+						area.select();
+						document.execCommand("copy");
+						area.remove();
+						button.textContent = "Copied";
+					}
+					setTimeout(() => (button.textContent = "Copy report"), 1500);
+				});
+
+			refresh();
+			setInterval(refresh, 1500);
+		</script>
+	</body>
+</html>
