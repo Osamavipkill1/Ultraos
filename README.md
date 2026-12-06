@@ -8,7 +8,7 @@ An ultra lightweight proxy used for bypassing internet censorship or accessing w
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Osamavipkill1/Ultraos/refs/heads/main/install.sh | bash
 ```
-> you can choose which version to install and what directory to install in with 'curl -fsSL <url> | ULTRAOS_VERSION=v1.2.2 ULTRAOS_DIR=MyScripts bash
+> you can choose which version to install and what directory to install in with 'curl -fsSL <url> | ULTRAOS_VERSION=v1.2.2 ULTRAOS_DIR=MyScripts bash`
 
 ### manual setup
 
