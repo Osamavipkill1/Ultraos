@@ -75,5 +75,3 @@ Everything is in `config.json` at the app folder. Restart the server after chang
 ## License
 
 Licensed under the GNU Affero General Public License v3.0. See `LICENSE`. Third-party notices are on the credits page (`/credits.html`).
-
-If you run a modified version for other people over a network, the AGPL requires you to offer them the source code.
