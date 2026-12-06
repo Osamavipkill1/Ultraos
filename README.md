@@ -13,14 +13,25 @@ curl -fsSL https://raw.githubusercontent.com/Osamavipkill1/Ultraos/refs/heads/ma
 you can choose which version to install and what directory to install in with
 
 ```
-curl -fsSL <url> | ULTRAOS_VERSION=v1.2.2 ULTRAOS_DIR=MyScripts bash
+curl -fsSL https://raw.githubusercontent.com/Osamavipkill1/Ultraos/refs/heads/main/install.sh | ULTRAOS_VERSION=v1.2.2 ULTRAOS_DIR=MyScripts bash
 ```
 
 ### manual setup
 
+**npm is required**
 
+download:
 ```
-npm install --omit=dev
+git clone https://github.com/Osamavipkill1/Ultraos.git
+```
+
+install:
+```
+npm install
+```
+
+run:
+```
 npm start
 ```
 
