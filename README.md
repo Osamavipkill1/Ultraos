@@ -49,7 +49,7 @@ Everything is in `config.json` at the app folder. Restart the server after chang
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `port` | `8080` | Port to listen on |
+| `port` | `80` | Port to listen on |
 | `adBlocker` | `true` | Fails ad and tracking requests straight away so game sites carry on without ads |
 | `savedSites` | `true` | Turns the saved-sites feature (`&s=true`, offline copies) on or off |
 | `savedSitesDir` | `data/saved` | Where saved sites are stored |
