@@ -1,13 +1,21 @@
 {
 	"port": 80,
 	"adBlocker": true,
-	"savedSites": false,
+	"savedSites": true,
 	"savedSitesDir": "data/saved",
 	"rerouteLeaks": true,
-	"crossOriginIsolation": false,
+	"crossOriginIsolation": true,
 	"trustProxy": false,
 	"compression": true,
 	"disableCache": true,
+	"transport": "libcurl",
+	"dnsResultOrder": "ipv4first",
+	"warmConnections": true,
+	"httpCache": {
+		"enabled": true,
+		"maxMB": 200,
+		"maxEntryMB": 60
+	},
 	"debug": {
 		"enabled": true,
 		"logFile": "logs.txt",
