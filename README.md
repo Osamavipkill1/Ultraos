@@ -3,7 +3,13 @@
 </p>
 
 # Ultraos
-An ultra lightweight proxy used for bypassing internet censorship or accessing websites in a controlled sandbox using the power of service-workers. A maintained version of ultraviolet
+An ultra lightweight proxy used for bypassing internet censorship or accessing websites in a controlled sandbox using the power of service-workers. A maintained version of ultraviolet that supports Android phones with alot of fearutes
+
+## Features
+- seriously fast and lightweight compared to other proxies
+- supports downloading sites and launching them offline later with zero internet access: use the param `&s=true` at the end of the url of the website that needs to be saved (e.g. `http://{ip}:8080/p=https://site.com&s=true`) **saved_sites must be set to `true` in `config.json`**, the app starts capturing and saving all the traffic so when offline the app replays this saved traffic
+- full web apps support. if it works in a normal browser, it will work here
+- i forgot lol
 
 ## Installation
 
