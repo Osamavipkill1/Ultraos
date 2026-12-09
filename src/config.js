@@ -14,6 +14,14 @@ const defaults = {
 	trustProxy: false,
 	compression: true,
 	disableCache: true,
+	transport: "libcurl",
+	dnsResultOrder: "ipv4first",
+	warmConnections: true,
+	httpCache: {
+		enabled: true,
+		maxMB: 200,
+		maxEntryMB: 60,
+	},
 	debug: {
 		enabled: true,
 		logFile: "logs.txt",
@@ -58,6 +66,18 @@ export function loadConfig() {
 		);
 	}
 	const config = merge(defaults, given);
+	if (!["libcurl", "epoxy"].includes(config.transport)) {
+		console.warn(
+			`config.json: "transport" must be libcurl or epoxy, using libcurl`
+		);
+		config.transport = "libcurl";
+	}
+	if (!["ipv4first", "ipv6first", "verbatim"].includes(config.dnsResultOrder)) {
+		console.warn(
+			`config.json: "dnsResultOrder" must be ipv4first, ipv6first or verbatim, using ipv4first`
+		);
+		config.dnsResultOrder = "ipv4first";
+	}
 	const here = (path) => (isAbsolute(path) ? path : join(root, path));
 	config.savedSitesDir = here(config.savedSitesDir);
 	config.debug.logFile = here(config.debug.logFile);
@@ -70,6 +90,9 @@ export function publicConfig(config) {
 		adBlocker: config.adBlocker,
 		savedSites: config.savedSites,
 		rerouteLeaks: config.rerouteLeaks,
+		warmConnections: config.warmConnections,
+		transport: config.transport,
+		httpCache: config.httpCache,
 		debug: {
 			enabled: config.debug.enabled,
 			maxRequests: config.debug.maxRequests,

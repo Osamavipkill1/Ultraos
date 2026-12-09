@@ -129,14 +129,20 @@ function wispUrl() {
 
 async function ensureTransport() {
 	if (!connection) throw new Error("The proxy connection is not available.");
-	if ((await connection.getTransport()) !== "/libcurl/index.mjs") {
-		await connection.setTransport("/libcurl/index.mjs", [{ wisp: wispUrl() }]);
+	if ((await connection.getTransport()) !== transportPath()) {
+		await connection.setTransport(transportPath(), [{ wisp: wispUrl() }]);
 	}
+}
+
+function transportPath() {
+	return self.ULTRAOS && self.ULTRAOS.transport === "epoxy"
+		? "/epoxy/index.mjs"
+		: "/libcurl/index.mjs";
 }
 
 async function resetTransport() {
 	if (!connection) return;
-	await connection.setTransport("/libcurl/index.mjs", [{ wisp: wispUrl() }]);
+	await connection.setTransport(transportPath(), [{ wisp: wispUrl() }]);
 }
 
 async function prepareTransport(optional) {

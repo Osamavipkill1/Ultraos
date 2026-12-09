@@ -8,15 +8,18 @@ importScripts("/offline-store.js");
 importScripts("/config.js");
 
 const CFG = self.ULTRAOS;
-
 const SAVED_SITES = !!CFG.savedSites;
-
 const BLOCK_ADS = !!CFG.adBlocker;
-
 const REROUTE_LEAKS = !!CFG.rerouteLeaks;
-
 const DEBUG = !!(CFG.debug && CFG.debug.enabled);
 const LOG_MAX = (CFG.debug && CFG.debug.maxRequests) || 2000;
+const HTTP_CACHE = !SAVED_SITES && !!(CFG.httpCache && CFG.httpCache.enabled);
+const HTTP_CACHE_MAX =
+	((CFG.httpCache && CFG.httpCache.maxMB) || 200) * 1048576;
+const HTTP_CACHE_ENTRY_MAX =
+	((CFG.httpCache && CFG.httpCache.maxEntryMB) || 60) * 1048576;
+const HTTP_CACHE_NAME = "uv-http-1";
+const WARM_CONNECTIONS = CFG.warmConnections !== false;
 
 const MAX_BODY = 64 * 1024 * 1024;
 const NO_BODY = new Set([101, 204, 205, 304]);
@@ -33,7 +36,8 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
 	event.waitUntil(
 		(async () => {
-			for (const name of await caches.keys()) await caches.delete(name);
+			for (const name of await caches.keys())
+				if (!HTTP_CACHE || name !== HTTP_CACHE_NAME) await caches.delete(name);
 			await self.clients.claim();
 		})()
 	);
@@ -117,6 +121,18 @@ function resetTransport() {
 	return resetting;
 }
 
+function setsCookie(response) {
+	try {
+		const headers = response.rawHeaders || response.headers;
+		if (!headers) return false;
+		if (typeof headers.has === "function")
+			return headers.has("set-cookie") || headers.has("Set-Cookie");
+		return Object.keys(headers).some((k) => k.toLowerCase() === "set-cookie");
+	} catch (_) {
+		return false;
+	}
+}
+
 const bareFetch = uv.bareClient.fetch.bind(uv.bareClient);
 uv.bareClient.fetch = async (url, init) => {
 	const ctx = takeCtx(init);
@@ -126,7 +142,9 @@ uv.bareClient.fetch = async (url, init) => {
 	let retried = false;
 	for (let attempt = 0; ; attempt++) {
 		try {
-			return await withWatchdog(() => bareFetch(url, init), init);
+			const response = await withWatchdog(() => bareFetch(url, init), init);
+			if (ctx && setsCookie(response)) ctx.noStore = true;
+			return response;
 		} catch (err) {
 			if (err instanceof StuckError) {
 				await resetTransport();
@@ -1114,6 +1132,213 @@ async function reaim(req, address) {
 	}
 }
 
+const cacheIndex = new Map();
+let cacheTotal = 0;
+let indexTimer = null;
+
+const cacheReady = (async () => {
+	if (!HTTP_CACHE) return;
+	try {
+		const saved = await UVStore.getMeta("http-cache");
+		for (const [url, size, exp, used] of saved || []) {
+			cacheIndex.set(url, { size, exp, used });
+			cacheTotal += size;
+		}
+	} catch (_) {
+		cacheIndex.clear();
+		cacheTotal = 0;
+	}
+})();
+
+function saveIndexSoon() {
+	if (indexTimer) return;
+	indexTimer = setTimeout(async () => {
+		indexTimer = null;
+		try {
+			await UVStore.setMeta(
+				"http-cache",
+				[...cacheIndex].map(([url, m]) => [url, m.size, m.exp, m.used])
+			);
+		} catch (_) {}
+	}, 3000);
+}
+
+const CACHEABLE_DESTINATIONS = new Set([
+	"script",
+	"style",
+	"image",
+	"font",
+	"audio",
+	"video",
+	"worker",
+	"sharedworker",
+	"track",
+	"manifest",
+	"",
+]);
+
+function cacheableRequest(req) {
+	if (!HTTP_CACHE || req.method !== "GET" || req.mode === "navigate")
+		return false;
+	if (req.headers.has("range") || req.headers.has("authorization"))
+		return false;
+	if (["no-store", "reload", "no-cache"].includes(req.cache)) return false;
+	return CACHEABLE_DESTINATIONS.has(req.destination);
+}
+
+function freshnessMs(headers) {
+	const control = (headers.get("cache-control") || "").toLowerCase();
+	if (/no-store|no-cache|private/.test(control)) return 0;
+	const vary = (headers.get("vary") || "")
+		.toLowerCase()
+		.split(",")
+		.map((v) => v.trim())
+		.filter(Boolean);
+	if (vary.some((v) => v !== "accept-encoding" && v !== "origin")) return 0;
+	let seconds = 0;
+	const shared = /s-maxage=(\d+)/.exec(control);
+	const own = /max-age=(\d+)/.exec(control);
+	if (shared) seconds = Number(shared[1]);
+	else if (own) seconds = Number(own[1]);
+	else {
+		const expires = Date.parse(headers.get("expires") || "");
+		const date = Date.parse(headers.get("date") || "") || Date.now();
+		if (!Number.isNaN(expires)) seconds = (expires - date) / 1000;
+	}
+	seconds -= Number(headers.get("age")) || 0;
+	return seconds > 0 ? Math.min(seconds, 30 * 86400) * 1000 : 0;
+}
+
+async function cacheDrop(url, alsoStored = true) {
+	const meta = cacheIndex.get(url);
+	if (meta) {
+		cacheTotal -= meta.size;
+		cacheIndex.delete(url);
+		saveIndexSoon();
+	}
+	if (alsoStored) {
+		try {
+			await (await caches.open(HTTP_CACHE_NAME)).delete(url);
+		} catch (_) {}
+	}
+}
+
+async function cacheLookup(req) {
+	await cacheReady;
+	const meta = cacheIndex.get(req.url);
+	if (!meta) return null;
+	if (meta.exp <= Date.now()) {
+		cacheDrop(req.url);
+		return null;
+	}
+	let hit = null;
+	try {
+		hit = await (await caches.open(HTTP_CACHE_NAME)).match(req.url);
+	} catch (_) {
+		hit = null;
+	}
+	if (!hit) {
+		cacheDrop(req.url, false);
+		return null;
+	}
+	meta.used = Date.now();
+	saveIndexSoon();
+	return hit;
+}
+
+async function cacheEvict() {
+	if (cacheTotal <= HTTP_CACHE_MAX && cacheIndex.size <= 5000) return;
+	const oldestFirst = [...cacheIndex].sort((a, b) => a[1].used - b[1].used);
+	for (const [url] of oldestFirst) {
+		if (cacheTotal <= HTTP_CACHE_MAX * 0.9 && cacheIndex.size <= 4500) break;
+		await cacheDrop(url);
+	}
+}
+
+function cacheStore(req, res, event) {
+	if (!res.body || res.status !== 200) return res;
+	const lifetime = freshnessMs(res.headers);
+	if (lifetime <= 0) return res;
+	if ((Number(res.headers.get("content-length")) || 0) > HTTP_CACHE_ENTRY_MAX)
+		return res;
+	const [forPage, forCache] = res.body.tee();
+	let size = 0;
+	const counted = forCache.pipeThrough(
+		new TransformStream({
+			transform(chunk, controller) {
+				size += chunk.byteLength;
+				if (size > HTTP_CACHE_ENTRY_MAX) throw new Error("too big to cache");
+				controller.enqueue(chunk);
+			},
+		})
+	);
+	const stored = new Response(counted, {
+		status: res.status,
+		statusText: res.statusText,
+		headers: res.headers,
+	});
+	event.waitUntil(
+		(async () => {
+			try {
+				await (await caches.open(HTTP_CACHE_NAME)).put(req.url, stored);
+				const old = cacheIndex.get(req.url);
+				if (old) cacheTotal -= old.size;
+				cacheIndex.set(req.url, {
+					size,
+					exp: Date.now() + lifetime,
+					used: Date.now(),
+				});
+				cacheTotal += size;
+				saveIndexSoon();
+				await cacheEvict();
+			} catch (_) {}
+		})()
+	);
+	return new Response(forPage, {
+		status: res.status,
+		statusText: res.statusText,
+		headers: res.headers,
+	});
+}
+
+const WARM_WAIT = 2000;
+const WARM_IDLE = 25000;
+const origins = new Map();
+
+async function openOrigin(target) {
+	const none = () => {};
+	if (!WARM_CONNECTIONS) return none;
+	let origin;
+	try {
+		const url = new URL(target);
+		if (url.protocol !== "http:" && url.protocol !== "https:") return none;
+		origin = url.origin;
+	} catch (_) {
+		return none;
+	}
+	const known = origins.get(origin);
+	if (known && known.pending) {
+		await known.pending;
+		return none;
+	}
+	if (known && Date.now() - known.last < WARM_IDLE) {
+		known.last = Date.now();
+		return none;
+	}
+	let release;
+	const pending = new Promise((resolve) => (release = resolve));
+	const state = { last: Date.now(), pending };
+	origins.set(origin, state);
+	const timer = setTimeout(done, WARM_WAIT);
+	function done() {
+		clearTimeout(timer);
+		if (state.pending === pending) state.pending = null;
+		state.last = Date.now();
+		release();
+	}
+	return done;
+}
+
 async function handleProxied(event, { leak = false } = {}) {
 	const req = event.request;
 	let target = decodeTarget(req.url);
@@ -1159,6 +1384,13 @@ async function handleProxied(event, { leak = false } = {}) {
 	}
 
 	const entry = logRequest(req, target, "live", leak);
+	if (cacheableRequest(req)) {
+		const hit = await cacheLookup(req);
+		if (hit) {
+			logDone(entry, "cached", hit.status);
+			return hit;
+		}
+	}
 	let session = null;
 	let key = "";
 	let loose = "";
@@ -1202,6 +1434,7 @@ async function handleProxied(event, { leak = false } = {}) {
 	};
 	inflight.set(ctx.id, ctx);
 	ctxByRequest.set(req, ctx);
+	const connected = await openOrigin(target);
 	let res;
 	try {
 		res = await uv.fetch(event);
@@ -1209,6 +1442,7 @@ async function handleProxied(event, { leak = false } = {}) {
 		logDone(entry, "error", 0, err);
 		throw err;
 	} finally {
+		connected();
 		inflight.delete(ctx.id);
 	}
 	if (ctx.pending.length) event.waitUntil(Promise.allSettled(ctx.pending));
@@ -1224,6 +1458,8 @@ async function handleProxied(event, { leak = false } = {}) {
 		}
 	}
 	logDone(entry, ctx.error ? "error" : "done", res.status, ctx.error);
+	if (!ctx.error && !ctx.noStore && cacheableRequest(req))
+		res = cacheStore(req, res, event);
 	peek(entry, res);
 	try {
 		return trackBody(entry, res);

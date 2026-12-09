@@ -8,6 +8,7 @@ import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 
 import { uvPath } from "@titaniumnetwork-dev/ultraviolet";
 import { libcurlPath } from "@mercuryworkshop/libcurl-transport";
+import { epoxyPath } from "@mercuryworkshop/epoxy-transport";
 import { baremuxPath } from "@mercuryworkshop/bare-mux/node";
 
 import { createSavedRouter } from "./saved.js";
@@ -25,6 +26,15 @@ const app = express();
 app.disable("x-powered-by");
 if (config.compression) app.use(compression());
 const cacheControl = config.disableCache ? "no-store" : "no-cache";
+wisp.options.dns_result_order = config.dnsResultOrder;
+app.use(["/uv/", "/libcurl/", "/baremux/", "/epoxy/"], (req, res, next) => {
+	if (!req.path.startsWith("/service/")) {
+		res.setHeader("Cache-Control", "no-cache");
+		res.removeHeader("Pragma");
+		res.removeHeader("Expires");
+	}
+	next();
+});
 
 const clientConfig = `self.ULTRAOS = Object.freeze(${JSON.stringify(publicConfig(config))});\n`;
 app.get("/config.js", (req, res) => {
@@ -162,10 +172,7 @@ for (const [file, patches] of Object.entries(UV_PATCHES)) {
 				}
 				patchedUv.set(file, source);
 			}
-			res
-				.type("application/javascript")
-				.set("Cache-Control", cacheControl)
-				.send(patchedUv.get(file));
+			res.type("application/javascript").send(patchedUv.get(file));
 		} catch {
 			next();
 		}
@@ -173,6 +180,7 @@ for (const [file, patches] of Object.entries(UV_PATCHES)) {
 }
 app.use("/uv/", express.static(uvPath));
 app.use("/libcurl/", express.static(libcurlPath));
+if (config.transport === "epoxy") app.use("/epoxy/", express.static(epoxyPath));
 app.use("/baremux/", express.static(baremuxPath));
 
 app.use((req, res) => notFound(res));

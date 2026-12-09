@@ -233,6 +233,12 @@
 					return { text: "failed", cls: "bad", problem: true };
 				if (entry.state === "blocked")
 					return { text: "blocked (ad)", cls: "mute", problem: false };
+				if (entry.state === "cached")
+					return {
+						text: "cached copy " + entry.status,
+						cls: "mute",
+						problem: false,
+					};
 				if (entry.state === "unwrapped")
 					return {
 						text: "proxied twice, fixed",
